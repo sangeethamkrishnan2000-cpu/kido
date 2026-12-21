@@ -15,11 +15,16 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-
         User::factory()->create([
             'name' => 'Test User',
             'email' => 'test@example.com',
+        ]);
+
+        // Order matters: desks need branches to exist first
+        $this->call([
+            UserSeeder::class,
+            BranchSeeder::class,
+            DeskSeeder::class,
         ]);
     }
 }
