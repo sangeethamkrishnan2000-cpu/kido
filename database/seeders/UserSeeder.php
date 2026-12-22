@@ -3,21 +3,20 @@
 namespace Database\Seeders;
 
 use App\Models\User;
-use Hash;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
 
 class UserSeeder extends Seeder
 {
     /**
-     * Run the database seeds.
+     * Seed a demo user for local development. Never put a real password here.
      */
     public function run(): void
     {
         User::create([
-            'name' => 'Sangeetha',
-            'email' => 'sk@gmail.com',
-            'password' => Hash::make('Geetha2000@')
+            'name' => 'Demo User',
+            'email' => 'demo@example.com',
+            'password' => Hash::make('password'),
         ]);
     }
 }

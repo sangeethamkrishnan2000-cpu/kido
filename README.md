@@ -1,58 +1,119 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Kido: Restaurant Table Booking API
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Kido is a REST API for booking tables at multi-branch restaurants, built with **Laravel 13** and **PHP 8.3+**. Customers browse branches, view their tables (desks), and book one. Planned extras are reviews, menus and promo offers.
 
-## About Laravel
+> **Status: in active development.** The data model, seeders, token login and branch/desk listing are in place. The booking endpoints are the next milestone. See the [Roadmap](#roadmap).
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Tech stack
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+| Area | Choice |
+|---|---|
+| Language / framework | PHP 8.3+, Laravel 13 |
+| Authentication | Laravel Sanctum (personal access tokens) |
+| Database | MySQL (development), SQLite in-memory (tests) |
+| Testing | PHPUnit 12, Laravel feature tests with `RefreshDatabase` |
+| Code style | Laravel Pint |
+| CI | Jenkins pipeline (`JenkinsFile`): install, prepare env, run tests |
+| Workflow | Feature branches merged through pull requests |
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Data model
 
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```
+users ─┬─< bookings >── desks >── branches
+       │                              │
+       └─< reviews >──────────────────┤
+                                      ├─< menus
+offers (standalone promo codes)       └─< desks
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+| Table | Purpose | Key fields |
+|---|---|---|
+| `branches` | A restaurant location | name, location, address, cuisines, opening/closing time, images, `facilities` (JSON) |
+| `desks` | A bookable table in a branch | name, `no_of_seats`, `is_available`, `branch_id` |
+| `bookings` | A user's reservation of a desk | `user_id`, `desk_id`, `branch_id`, `booking_for`, `is_active` |
+| `reviews` | Ratings for a branch, optionally tied to a booking | rating, title, comment, status (`pending`/`approved`/`rejected`), `is_verified`, soft deletes |
+| `menus` | Menu images per branch | `menu_images`, `branch_id` |
+| `offers` | Promo codes | unique `code`, percentage/fixed discount, min order, max discount, validity window, usage limits, soft deletes |
+| `error_logs` | Application error records | file name, line, exception, message |
 
-## Contributing
+Foreign keys use `constrained()->cascadeOnDelete()`, so deleting a branch removes its desks and bookings. `reviews.booking_id` uses `nullOnDelete()`, so a review survives if its booking is deleted.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## API
 
-## Code of Conduct
+Base URL: `/api`
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| `POST` | `/login` | none | Validates email and password (8–15 chars), returns a Sanctum token |
+| `GET` | `/user` | Bearer token | Returns the authenticated user |
+| `GET` | `/branches` | none | Lists branches, newest first, 10 per page |
+| `GET` | `/branches/{branch_id}/desks` | none | Lists a branch's desks, 10 per page; `404` if the branch doesn't exist |
+| `GET` | `/users` | Bearer token | Lists users |
+| `PUT` | `/users/{id}` | Bearer token | Updates name and email (email must be unique) |
+| `DELETE` | `/users/{id}` | Bearer token | Deletes a user |
 
-## Security Vulnerabilities
+### Example: log in
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+```http
+POST /api/login
+Content-Type: application/json
 
-## License
+{ "email": "test@example.com", "password": "password" }
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```json
+{
+  "message": "Login successful",
+  "data": {
+    "user": { "id": 1, "name": "Test User", "email": "test@example.com" },
+    "token": "1|xxxxxxxxxxxxxxxx"
+  }
+}
+```
+
+Validation errors return `422` with field-level messages.
+
+## Getting started
+
+Requirements: PHP 8.3+, Composer, MySQL (or SQLite), Node.js (only for front-end assets).
+
+```bash
+git clone https://github.com/sangeethamkrishnan2000-cpu/kido.git
+cd kido
+composer install
+cp .env.example .env        # then set your DB_* values
+php artisan key:generate
+php artisan migrate --seed
+php artisan serve
+```
+
+Seeding creates:
+- two test users, `test@example.com` and `demo@example.com`, both with password `password`
+- 20 branches with realistic cuisines
+- 10 desks per branch, named `T1`–`T10`
+
+## Running tests
+
+```bash
+php artisan test
+```
+
+Tests run against an in-memory SQLite database (configured in `phpunit.xml`), so they don't touch your development data. The suite covers login (success, wrong password, validation, token access), branch and desk listing (pagination, per-branch filtering, 404), and the protected user endpoints (auth required, list, update, unique email, delete).
+
+## Roadmap
+
+- [x] Schema for branches, desks, bookings, reviews, menus, offers, error logs
+- [x] Factories and seeders
+- [x] Sanctum token login
+- [x] Paginated branch and desk listing
+- [x] Jenkins CI pipeline
+- [ ] Booking endpoints: create, list my bookings, cancel
+- [ ] Availability check (no double-booking a desk for the same slot)
+- [ ] User registration and logout
+- [ ] Reviews, menus and offers endpoints
+- [ ] API resources for consistent response shapes
+- [ ] Feature tests for every endpoint
+
+## Author
+
+**Sangeetha M**, backend developer (PHP / Laravel).
