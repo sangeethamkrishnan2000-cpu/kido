@@ -11,12 +11,10 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('desks', function (Blueprint $table) {
+        Schema::create('menus', function (Blueprint $table) {
             $table->id();
-            $table->string('name');
-            $table->string('no_of_seats');
-            $table->boolean('is_available')->comment('checking the table status');
-            $table->foreignId('branch_id')->constrained()->cascadeOnDelete();
+            $table->string('menu_images');
+            $table->foreignId('branch_id')->constrained('branches')->cascadeOnDelete();
             $table->timestamps();
         });
     }
@@ -26,6 +24,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('desks');
+        Schema::dropIfExists('menus');
     }
 };
